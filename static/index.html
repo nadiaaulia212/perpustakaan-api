@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perpustakaan Mini</title>
+<style>
+  :root { --bg:#f4f6fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --primary:#2563eb; --ok:#16a34a; --bad:#dc2626; --line:#e5e7eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111827; --card:#1f2937; --text:#f3f4f6; --muted:#9ca3af; --primary:#3b82f6; --line:#374151; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--primary); color:#fff; padding:24px 16px; text-align:center; }
+  header h1 { margin:0 0 4px; font-size:1.6rem; }
+  header p { margin:0; opacity:.9; }
+  main { max-width:900px; margin:0 auto; padding:20px 16px 60px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:20px; }
+  .panel h2 { margin:0 0 12px; font-size:1.1rem; }
+  form { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+  input { padding:10px; border:1px solid var(--line); border-radius:8px; font-size:1rem; background:var(--bg); color:var(--text); }
+  button { padding:10px 14px; border:0; border-radius:8px; font-size:.95rem; cursor:pointer; background:var(--primary); color:#fff; }
+  button:hover { filter:brightness(1.1); }
+  button.secondary { background:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; }
+  .book { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:6px; }
+  .book h3 { margin:0; font-size:1.05rem; }
+  .meta { color:var(--muted); font-size:.9rem; }
+  .badge { display:inline-block; font-size:.75rem; padding:2px 8px; border-radius:999px; border:1px solid var(--line); }
+  .status-ok { color:var(--ok); font-weight:600; }
+  .status-bad { color:var(--bad); font-weight:600; }
+  .actions { margin-top:auto; display:flex; gap:8px; padding-top:8px; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); padding:12px 18px; border-radius:10px; color:#fff; display:none; max-width:90%; z-index:10; }
+  #toast.ok { background:var(--ok); } #toast.err { background:var(--bad); }
+  .empty { color:var(--muted); text-align:center; padding:30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Perpustakaan Mini</h1>
+  <p>Tampilan web yang memanggil REST API (JSON)</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>Tambah Buku</h2>
+    <form id="addForm">
+      <input id="title" placeholder="Judul">
+      <input id="author" placeholder="Penulis">
+      <input id="size" placeholder="Ukuran MB (isi jika e-book)" inputmode="decimal">
+      <button type="submit">Tambah</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Daftar Buku</h2>
+    <div id="list" class="grid"></div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+const list = document.getElementById("list");
+const toast = document.getElementById("toast");
+let timer;
+
+function notify(msg, ok) {
+  toast.textContent = msg;
+  toast.className = ok ? "ok" : "err";
+  toast.style.display = "block";
+  clearTimeout(timer);
+  timer = setTimeout(() => toast.style.display = "none", 3000);
+}
+
+// Fungsi umum untuk memanggil API; error HTTP ditampilkan sebagai pesan
+async function api(path, method = "GET", body = null) {
+  try {
+    const res = await fetch(path, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : null
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error + " (HTTP " + res.status + ")");
+    return data;
+  } catch (err) {
+    notify(err.message || "Gagal terhubung ke server", false);
+    return null;
+  }
+}
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+async function load() {
+  const books = await api("/books");
+  list.innerHTML = "";
+  if (!books || books.length === 0) {
+    list.appendChild(el("div", "Belum ada buku.", "empty"));
+    return;
+  }
+  for (const b of books) {
+    const card = el("div", undefined, "book");
+    card.appendChild(el("h3", b.title));
+    card.appendChild(el("div", "Penulis: " + b.author, "meta"));
+    const info = b.type === "ebook" ? "E-book, " + b.size_mb + " MB" : "Buku cetak";
+    card.appendChild(el("span", info, "badge"));
+    card.appendChild(el("div", b.available ? "Tersedia" : "Sedang dipinjam",
+                        b.available ? "status-ok" : "status-bad"));
+
+    const actions = el("div", undefined, "actions");
+    const borrow = el("button", "Pinjam");
+    borrow.onclick = async () => {
+      const r = await api("/books/" + b.id + "/borrow", "POST");
+      if (r) notify("Berhasil meminjam: " + b.title, true);
+      load();
+    };
+    const back = el("button", "Kembalikan", "secondary");
+    back.onclick = async () => {
+      const r = await api("/books/" + b.id + "/return", "POST");
+      if (r) notify("Dikembalikan: " + b.title, true);
+      load();
+    };
+    actions.append(borrow, back);
+    card.appendChild(actions);
+    list.appendChild(card);
+  }
+}
+
+document.getElementById("addForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    title: document.getElementById("title").value,
+    author: document.getElementById("author").value
+  };
+  const sizeText = document.getElementById("size").value.trim();
+  if (sizeText !== "") payload.size_mb = Number(sizeText);
+  if (sizeText !== "" && Number.isNaN(payload.size_mb)) {
+    notify("Ukuran harus berupa angka", false);
+    return;
+  }
+  const r = await api("/books", "POST", payload);
+  if (r) {
+    notify("Buku ditambahkan: " + r.title, true);
+    e.target.reset();
+    load();
+  }
+});
+
+load();
+</script>
+</body>
+</html>
