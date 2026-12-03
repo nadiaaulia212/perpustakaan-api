@@ -9,7 +9,7 @@ API sederhana (RESTful, JSON) untuk mengelola buku perpustakaan mini, dibuat den
 
 ## Tautan
 - Repositori GitHub : https://github.com/nadiaaulia212/perpustakaan-api
-- Video Tutorial (Google Drive, "Anyone with the link - Viewer") : ISI_LINK_VIDEO
+- Video Tutorial ("https://drive.google.com/drive/folders/1Bl83NBpHEL2WPjQ0OyBYi1MdEWHmvyua?usp=drive_link") 
 
 ## Konsep yang Diterapkan
 - Variabel, tipe data, operator, percabangan (if/else), perulangan (list comprehension)
